@@ -107,6 +107,104 @@ class stack {
     const_iterator cbegin() const noexcept;
     const_iterator cend() const noexcept;
 };
+
+template <typename K, typename V, typename C>
+std::size_t stack<K, V, C>::size() const noexcept {
+    return data_ ? data_->main_list.size() : 0;
 }
 
-#endif // CXX_STACK_H
+template <typename K, typename V, typename C>
+std::size_t stack<K, V, C>::count(K const& key) const {
+    if (!data_) return 0;
+    auto it = data_->key_map.find(key);
+    if (it != data_->key_map.end()) {
+        return it->second.size();
+    }
+    return 0;
+}
+
+template <typename K, typename V, typename C>
+void stack<K, V, C>::clear() noexcept {
+    data_.reset();
+    shareable_ = true;
+}
+
+template <typename K, typename V, typename C>
+stack<K, V, C>::stack(stack&& other) noexcept :
+    data_(std::move(other.data_)),
+    shareable_(std::exchange(other.shareable_, true)) {}
+
+template <typename K, typename V, typename C>
+stack<K, V, C>& stack<K, V, C>::operator=(stack other) noexcept {
+    std::swap(data_, other.data_);
+    std::swap(shareable_, other.shareable_);
+    return *this;
+}
+
+template <typename K, typename V, typename C>
+void stack<K, V, C>::push_into(Data& target, K const& key, V const& value) {
+    auto [it, inserted] = target.key_map.try_emplace(key);
+    try {
+        MainList temporary_node;
+        temporary_node.emplace_back(std::addressof(it->first), value);
+
+        HistoryList temporary_hist;
+        temporary_hist.push_back(temporary_node.begin());
+
+        target.main_list.splice(target.main_list.end(), temporary_node);
+        it->second.splice(it->second.end(), temporary_hist);
+    } catch (...) {
+        if (inserted) {
+            target.key_map.erase(it);
+        }
+        throw;
+    }
+}
+
+template <typename K, typename V, typename C>
+std::shared_ptr<typename stack<K, V, C>::Data>
+stack<K, V, C>::clone(Data const& src) {
+    auto new_data = std::make_shared<Data>();
+
+    for (auto const& node : src.main_list) {
+        push_into(*new_data, *node.key_ptr, node.value);
+    }
+
+    return new_data;
+}
+
+template <typename K, typename V, typename C>
+stack<K, V, C>::stack(stack const& other) {
+    if (!other.data_) {
+        data_.reset();
+        shareable_ = true;
+    }
+    else if (other.shareable_) {
+        data_ = other.data_;
+    }
+    else {
+        data_ = clone(*other.data_);
+        shareable_ = true;
+    }
+}
+
+template <typename K, typename V, typename C>
+void stack<K, V, C>::push(K const& key, V const& value) {
+    if (!data_) {
+        auto new_data = std::make_shared<Data>();
+        push_into(*new_data, key, value);
+        data_ = std::move(new_data);
+    }
+    else if (data_.use_count() > 1) {
+        auto new_data = clone(*data_);
+        push_into(*new_data, key, value);
+        data_ = std::move(new_data);
+    }
+    else {
+        push_into(*data_, key, value);
+    }
+    shareable_ = true;
+}
+}
+
+#endif
