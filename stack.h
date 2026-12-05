@@ -279,7 +279,6 @@ void stack<K, V, C>::pop() {
     }
     StackNode const& last_node = data_->main_list.back();
     if (data_.use_count() > 1) {
-    
         auto new_data = clone(*data_);
         pop_from(*new_data, *last_node.key_ptr);
         data_ = std::move(new_data);
@@ -304,6 +303,79 @@ void stack<K, V, C>::pop(K const& key) {
         pop_from(*data_, key);
     }
     shareable_ = true;
+}
+
+template <typename K, typename V, typename C>
+std::pair<K const&, V&> stack<K, V, C>::front() {
+    if (is_empty()) {
+        throw std::invalid_argument("Empty data");
+    }
+    if (data_.use_count() > 1) {
+        auto new_data = clone(*data_);
+        data_ = std::move(new_data);
+    }
+    shareable_ = false;
+    StackNode& last_node = data_->main_list.back();
+    return {*last_node.key_ptr, last_node.value};
+}
+
+template <typename K, typename V, typename C>
+std::pair<K const&, V const&> stack<K, V, C>::front() const {
+    if (is_empty()) {
+        throw std::invalid_argument("Empty data");
+    }
+    StackNode const& last_node = data_->main_list.back();
+    return {*last_node.key_ptr, last_node.value};
+}
+
+template <typename K, typename V, typename C>
+V& stack<K, V, C>::front(K const& key) {
+    if (is_empty()) {
+        throw std::invalid_argument("Empty data");
+    }
+    auto it = data_->key_map.find(key);
+    if (it == data_->key_map.end()) {
+        throw std::invalid_argument("no element with this key");
+    }
+    if (data_.use_count() > 1) {
+        auto new_data = clone(*data_);
+        data_ = std::move(new_data);
+        it = data_->key_map.find(key);
+    }
+    shareable_ = false;
+    StackNode& last_node = *it->second.back();
+    return last_node.value;
+}
+
+template <typename K, typename V, typename C>
+V const& stack<K, V, C>::front(K const& key) const {
+    if (is_empty()) {
+        throw std::invalid_argument("Empty data");
+    }
+    auto it = data_->key_map.find(key);
+    if (it == data_->key_map.end()) {
+        throw std::invalid_argument("no element with this key");
+    }
+    StackNode const& last_node = *it->second.back();
+    return last_node.value;
+}
+
+template <typename K, typename V, typename C>
+typename stack<K, V, C>::const_iterator 
+stack<K, V, C>::cbegin() const noexcept {
+    if (is_empty()) {
+        return const_iterator();
+    }
+    return const_iterator(data_->key_map.cbegin());
+}
+
+template <typename K, typename V, typename C>
+typename stack<K, V, C>::const_iterator 
+stack<K, V, C>::cend() const noexcept {
+    if (is_empty()) {
+        return const_iterator();
+    }
+    return const_iterator(data_->key_map.cend());
 }
 
 }
